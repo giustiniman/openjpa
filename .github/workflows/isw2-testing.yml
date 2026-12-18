@@ -1,0 +1,74 @@
+name: ISW2 - ResultShape
+
+on:
+  push:
+    branches: [isw2-testing-4.2.0]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.suite }} (Java 17)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: ResultShapeBBTest
+            minimum: 12
+          - suite: ResultShapeExploratoryTest
+            minimum: 9
+    env:
+      SUITE: ${{ matrix.suite }}
+      MINIMUM: ${{ matrix.minimum }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run the selected suite
+        run: >-
+          mvn -B -ntp -pl openjpa-kernel -am test
+          "-Dtest=$SUITE" -Dsurefire.failIfNoSpecifiedTests=false
+
+      # The upstream modules do not contain these tests. Check the kernel explicitly.
+      - name: Verify the Surefire report
+        shell: python
+        run: |
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          suite = os.environ["SUITE"]
+          minimum = int(os.environ["MINIMUM"])
+          name = f"org.apache.openjpa.kernel.{suite}"
+          report = Path("openjpa-kernel/target/surefire-reports") / f"TEST-{name}.xml"
+          root = ET.parse(report).getroot()
+          total = int(root.attrib["tests"])
+          skipped = int(root.attrib["skipped"])
+          failed = int(root.attrib["failures"]) + int(root.attrib["errors"])
+          executed = total - skipped
+          summary = f"{suite}: {executed} executed, {skipped} skipped, {failed} failed"
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              print(summary, file=out)
+          if root.attrib["name"] != name or failed or executed < minimum:
+              raise SystemExit(f"Expected at least {minimum} executed tests in {name} and no failures")
+
+      - name: Save Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-${{ matrix.suite }}
+          path: |
+            openjpa-kernel/target/surefire-reports/TEST-org.apache.openjpa.kernel.${{ matrix.suite }}.xml
+            openjpa-kernel/target/surefire-reports/org.apache.openjpa.kernel.${{ matrix.suite }}.txt
+          if-no-files-found: error
