@@ -27,11 +27,23 @@ jobs:
             suite: ResultShapeBBTest
             selector: 'ResultShapeBBTest#n47_*+n48_*+n51_*'
             minimum: 3
+          - label: Pack BB
+            suite: ResultShapePackBBTest
+            selector: 'ResultShapePackBBTest,!ResultShapePackBBTest#p10_*,!ResultShapePackBBTest#p11_*,!ResultShapePackBBTest#p12b_*,!ResultShapePackBBTest#p24_*,!ResultShapePackBBTest#p35_*'
+            minimum: 10
+          - label: Pack characterization
+            suite: ResultShapePackCharacterizationTest
+            selector: ResultShapePackCharacterizationTest
+            minimum: 21
+          - label: Pack diagnostics
+            suite: ResultShapePackBBTest
+            selector: 'ResultShapePackBBTest#p10_*+p11_*+p12b_*+p24_*+p35_*'
+            minimum: 5
     env:
       SUITE: ${{ matrix.suite }}
       SELECTOR: ${{ matrix.selector }}
       MINIMUM: ${{ matrix.minimum }}
-      MONITOR: ${{ matrix.label == 'Self-nesting' }}
+      MONITOR: ${{ matrix.label == 'Self-nesting' || matrix.label == 'Pack diagnostics' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +56,7 @@ jobs:
           java-version: '17'
           cache: maven
 
-      # Only the self-nesting job delegates the verdict on test failures to the XML check.
+      # Only the two diagnostic jobs delegate the verdict on test failures to the XML check.
       - name: Run the selected tests
         run: >-
           mvn -B -ntp -pl openjpa-kernel -am test
@@ -84,29 +96,50 @@ jobs:
               raise SystemExit("Unexpected test result")
 
           if monitor:
-              expected = {
-                  "n47_rejectSelfNesting",
-                  "n48_rejectSelfNestingWithExistingParent",
-                  "n51_rejectSelfNestingWithExistingChild",
+              single = "org.opentest4j.AssertionFailedError"
+              multiple = "org.opentest4j.MultipleFailuresError"
+              cycle = (multiple, "Recursive nesting (2 failures)",
+                       "The candidate must not become a child of root",
+                       "Root must not become a parent of the candidate")
+              lost_keys = "but was: <{null=Giustini}>"
+              signatures = {
+                  "ResultShapeBBTest": {
+                      "n47_rejectSelfNesting": cycle,
+                      "n48_rejectSelfNestingWithExistingParent": cycle,
+                      "n51_rejectSelfNestingWithExistingChild": cycle,
+                  },
+                  "ResultShapePackBBTest": {
+                      "p10_packStudentBeanWithSwappedNameAndSurnameAliases": (
+                          single, "Unexpected exception thrown: java.lang.RuntimeException",
+                          'invoking bean method "null" with input argument "Matteo"'),
+                      "p11_packMapUsingAliasesAsKeys": (single, lost_keys),
+                      "p12b_packFactoryContainerByAlias": (multiple, "Factory by alias (1 failure)", lost_keys),
+                      "p24_packSelectsPrimitiveConstructorFromExplicitTypes": (
+                          multiple, "OverloadedStudent (1 failure)",
+                          "Age parameter selected from types[1] ==> expected: <int> but was: <java.lang.Integer>"),
+                      "p35_packMapWithDuplicateNameAlias": (
+                          multiple, "Duplicate aliases (3 failures)", "Distinct keys ==> expected: <2> but was: <1>",
+                          "Value for age ==> expected: <25> but was: <null>",
+                          "Unexpected value for name in {null=Giustini}"),
+                  },
               }
-              if total != len(expected) or {c.attrib["name"] for c in cases} != expected:
-                  raise SystemExit("Expected exactly N47, N48 and N51")
+              expected = signatures[suite]
+              if total != len(expected) or {c.attrib["name"] for c in cases} != set(expected):
+                  raise SystemExit(f"Unexpected diagnostic selection in {suite}")
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
                   for case in cases:
                       method = case.attrib["name"]
                       failure = case.find("failure")
                       if failure is None:
-                          print(f"::notice::{method} passed. Review the self-nesting exclusion.")
+                          print(f"::notice::{method} passed. Review the exclusion.")
                           print(f"- {method} passed. Review the exclusion.", file=out)
                           continue
                       message = failure.get("message", "")
-                      if (failure.get("type") != "org.opentest4j.MultipleFailuresError"
-                              or "Recursive nesting (2 failures)" not in message
-                              or "The candidate must not become a child of root" not in message
-                              or "Root must not become a parent of the candidate" not in message):
+                      kind, *fragments = expected[method]
+                      if failure.get("type") != kind or not all(part in message for part in fragments):
                           raise SystemExit(f"Unexpected failure in {method}")
-                      print(f"::warning::{method} reproduced the known self-nesting defect.")
-                      print(f"- {method} failed with the known self-nesting defect.", file=out)
+                      print(f"::warning::{method} reproduced the known failure.")
+                      print(f"- {method} reproduced the known failure.", file=out)
 
       - name: Save Surefire reports
         if: always()
