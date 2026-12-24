@@ -1,4 +1,4 @@
-name: ISW2 - ResultShape
+name: ISW2 - ResultShape and ImplHelper
 
 on:
   push:
@@ -16,30 +16,47 @@ jobs:
       matrix:
         include:
           - label: BB Build
+            package: kernel
             suite: ResultShapeBBTest
             selector: 'ResultShapeBBTest,!ResultShapeBBTest#n47_*,!ResultShapeBBTest#n48_*,!ResultShapeBBTest#n51_*'
             minimum: 23
           - label: Characterization
+            package: kernel
             suite: ResultShapeCharacterizationTest
             selector: ResultShapeCharacterizationTest
             minimum: 25
           - label: Self-nesting
+            package: kernel
             suite: ResultShapeBBTest
             selector: 'ResultShapeBBTest#n47_*+n48_*+n51_*'
             minimum: 3
           - label: Pack BB
+            package: kernel
             suite: ResultShapePackBBTest
             selector: 'ResultShapePackBBTest,!ResultShapePackBBTest#p10_*,!ResultShapePackBBTest#p11_*,!ResultShapePackBBTest#p12b_*,!ResultShapePackBBTest#p24_*,!ResultShapePackBBTest#p35_*'
             minimum: 10
           - label: Pack characterization
+            package: kernel
             suite: ResultShapePackCharacterizationTest
             selector: ResultShapePackCharacterizationTest
             minimum: 21
           - label: Pack diagnostics
+            package: kernel
             suite: ResultShapePackBBTest
             selector: 'ResultShapePackBBTest#p10_*+p11_*+p12b_*+p24_*+p35_*'
             minimum: 5
+          - label: ImplHelper BB
+            package: util
+            suite: ImplHelperBBTest
+            selector: ImplHelperBBTest
+            minimum: 26
+          - label: ImplHelper characterization
+            package: util
+            suite: ImplHelperCharacterizationTest
+            selector: ImplHelperCharacterizationTest
+            minimum: 27
     env:
+      PACKAGE_NAME: org.apache.openjpa.${{ matrix.package }}
       SUITE: ${{ matrix.suite }}
       SELECTOR: ${{ matrix.selector }}
       MINIMUM: ${{ matrix.minimum }}
@@ -74,7 +91,7 @@ jobs:
           suite = os.environ["SUITE"]
           minimum = int(os.environ["MINIMUM"])
           monitor = os.environ["MONITOR"] == "true"
-          name = f"org.apache.openjpa.kernel.{suite}"
+          name = f"{os.environ['PACKAGE_NAME']}.{suite}"
           report = Path("openjpa-kernel/target/surefire-reports") / f"TEST-{name}.xml"
           root = ET.parse(report).getroot()
           cases = root.findall("testcase")
@@ -147,6 +164,6 @@ jobs:
         with:
           name: surefire-${{ matrix.label }}
           path: |
-            openjpa-kernel/target/surefire-reports/TEST-org.apache.openjpa.kernel.${{ matrix.suite }}.xml
-            openjpa-kernel/target/surefire-reports/org.apache.openjpa.kernel.${{ matrix.suite }}.txt
+            openjpa-kernel/target/surefire-reports/TEST-${{ env.PACKAGE_NAME }}.${{ matrix.suite }}.xml
+            openjpa-kernel/target/surefire-reports/${{ env.PACKAGE_NAME }}.${{ matrix.suite }}.txt
           if-no-files-found: error
