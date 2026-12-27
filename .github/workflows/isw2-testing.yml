@@ -13,54 +13,70 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         include:
           - label: BB Build
-            package: kernel
+            package: org.apache.openjpa.kernel
             suite: ResultShapeBBTest
             selector: 'ResultShapeBBTest,!ResultShapeBBTest#n47_*,!ResultShapeBBTest#n48_*,!ResultShapeBBTest#n51_*'
             minimum: 23
           - label: Characterization
-            package: kernel
+            package: org.apache.openjpa.kernel
             suite: ResultShapeCharacterizationTest
             selector: ResultShapeCharacterizationTest
             minimum: 25
           - label: Self-nesting
-            package: kernel
+            package: org.apache.openjpa.kernel
+            monitor: true
             suite: ResultShapeBBTest
             selector: 'ResultShapeBBTest#n47_*+n48_*+n51_*'
             minimum: 3
           - label: Pack BB
-            package: kernel
+            package: org.apache.openjpa.kernel
             suite: ResultShapePackBBTest
             selector: 'ResultShapePackBBTest,!ResultShapePackBBTest#p10_*,!ResultShapePackBBTest#p11_*,!ResultShapePackBBTest#p12b_*,!ResultShapePackBBTest#p24_*,!ResultShapePackBBTest#p35_*'
             minimum: 10
           - label: Pack characterization
-            package: kernel
+            package: org.apache.openjpa.kernel
             suite: ResultShapePackCharacterizationTest
             selector: ResultShapePackCharacterizationTest
             minimum: 21
           - label: Pack diagnostics
-            package: kernel
+            package: org.apache.openjpa.kernel
+            monitor: true
             suite: ResultShapePackBBTest
             selector: 'ResultShapePackBBTest#p10_*+p11_*+p12b_*+p24_*+p35_*'
             minimum: 5
           - label: ImplHelper BB
-            package: util
+            package: org.apache.openjpa.util
             suite: ImplHelperBBTest
             selector: ImplHelperBBTest
             minimum: 26
           - label: ImplHelper characterization
-            package: util
+            package: org.apache.openjpa.util
             suite: ImplHelperCharacterizationTest
             selector: ImplHelperCharacterizationTest
             minimum: 27
+          - label: ResultShape random
+            package: isw2.random.resultshape
+            suite: ResultShapeRandomTest
+            minimum: 37
+          - label: ImplHelper random
+            package: isw2.random.implhelper
+            suite: ImplHelperRandomTest
+            minimum: 26
+          - label: Random diagnostics
+            package: isw2.random.resultshape
+            monitor: true
+            suite: ResultShapeRandomErrorTest
+            minimum: 2
     env:
-      PACKAGE_NAME: org.apache.openjpa.${{ matrix.package }}
+      PACKAGE_NAME: ${{ matrix.package }}
       SUITE: ${{ matrix.suite }}
-      SELECTOR: ${{ matrix.selector }}
+      SELECTOR: ${{ matrix.selector || matrix.suite }}
       MINIMUM: ${{ matrix.minimum }}
-      MONITOR: ${{ matrix.label == 'Self-nesting' || matrix.label == 'Pack diagnostics' }}
+      MONITOR: ${{ matrix.monitor && 'true' || 'false' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -73,7 +89,7 @@ jobs:
           java-version: '17'
           cache: maven
 
-      # Only the two diagnostic jobs delegate the verdict on test failures to the XML check.
+      # Only diagnostic jobs delegate the verdict on known failures to the XML check.
       - name: Run the selected tests
         run: >-
           mvn -B -ntp -pl openjpa-kernel -am test
@@ -109,8 +125,15 @@ jobs:
               raise SystemExit(f"Expected at least {minimum} tests in {name}")
           if failed != len(root.findall("testcase/failure")):
               raise SystemExit("Inconsistent Surefire failure count")
-          if errors or skipped or (failed and not monitor):
+          if errors != len(root.findall("testcase/error")):
+              raise SystemExit("Inconsistent Surefire error count")
+          if skipped or root.findall("testcase/skipped") or (not monitor and (failed or errors)):
               raise SystemExit("Unexpected test result")
+          if name.startswith("isw2.random."):
+              if total != minimum or len({c.attrib["name"] for c in cases}) != total:
+                  raise SystemExit(f"Expected exactly {minimum} distinct Randoop tests in {name}")
+              if any(c.get("classname") != name for c in cases):
+                  raise SystemExit("Unexpected Randoop test class")
 
           if monitor:
               single = "org.opentest4j.AssertionFailedError"
@@ -120,6 +143,10 @@ jobs:
                        "Root must not become a parent of the candidate")
               lost_keys = "but was: <{null=Giustini}>"
               signatures = {
+                  "ResultShapeRandomErrorTest": {
+                      "r1s2_test01": ("java.lang.NullPointerException", "getChildren"),
+                      "r1s2_test02": ("java.lang.NullPointerException", "getTypes"),
+                  },
                   "ResultShapeBBTest": {
                       "n47_rejectSelfNesting": cycle,
                       "n48_rejectSelfNestingWithExistingParent": cycle,
@@ -141,19 +168,29 @@ jobs:
                   },
               }
               expected = signatures[suite]
+              random_errors = suite == "ResultShapeRandomErrorTest"
+              if (random_errors and failed) or (not random_errors and errors):
+                  raise SystemExit(f"Unexpected diagnostic outcome in {suite}")
               if total != len(expected) or {c.attrib["name"] for c in cases} != set(expected):
                   raise SystemExit(f"Unexpected diagnostic selection in {suite}")
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
                   for case in cases:
                       method = case.attrib["name"]
-                      failure = case.find("failure")
+                      failure = case.find("error" if random_errors else "failure")
                       if failure is None:
                           print(f"::notice::{method} passed. Review the exclusion.")
                           print(f"- {method} passed. Review the exclusion.", file=out)
                           continue
-                      message = failure.get("message", "")
                       kind, *fragments = expected[method]
-                      if failure.get("type") != kind or not all(part in message for part in fragments):
+                      if random_errors:
+                          # Match the first ResultShape frame, independently of JDK wording and line numbers.
+                          prefix = "at org.apache.openjpa.kernel.ResultShape."
+                          frame = next((s.strip() for s in (failure.text or "").splitlines()
+                                        if s.strip().startswith(prefix)), "")
+                          matches = frame.startswith(prefix + fragments[0] + "(")
+                      else:
+                          matches = all(part in failure.get("message", "") for part in fragments)
+                      if failure.get("type") != kind or not matches:
                           raise SystemExit(f"Unexpected failure in {method}")
                       print(f"::warning::{method} reproduced the known failure.")
                       print(f"- {method} reproduced the known failure.", file=out)
