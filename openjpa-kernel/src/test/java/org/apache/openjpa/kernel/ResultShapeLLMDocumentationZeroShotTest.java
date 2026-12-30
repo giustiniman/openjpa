@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // ISW2 L1 (documentation). IDs refer to the original LLM generation.
 // Tests tagged llm-diagnostic reproduce known issues on OpenJPA 4.2.0.
-public class ResultShapeLLMGuidedZeroShotTest {
+public class ResultShapeLLMDocumentationZeroShotTest {
 
     public static final class Entry {
         private final String label;

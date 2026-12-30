@@ -6,7 +6,7 @@ from pathlib import Path
 REPORTS = Path("openjpa-kernel/target/surefire-reports")
 RS = "org.apache.openjpa.kernel.ResultShapeLLM"
 IH = "org.apache.openjpa.util.ImplHelperLLM"
-L1, L2, L3, L4 = "GuidedZeroShotTest", "SourceZeroShotTest", "FewShotTest", "GuidedToTTest"
+L1, L2, L3, L4 = "DocumentationZeroShotTest", "SourceCodeZeroShotTest", "FewShotTest", "GuidedToTTest"
 REGRESSIONS = {
     "ResultShape": {RS + L1: 13, RS + L2: 26, RS + L3: 24, RS + L4: 25},
     "ImplHelper": {IH + L1: 28, IH + L2: 45, IH + L3: 47, IH + L4: 40},

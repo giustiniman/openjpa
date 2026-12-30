@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // ISW2 L2 (source code). IDs refer to the original LLM generation.
-class ResultShapeLLMSourceZeroShotTest {
+class ResultShapeLLMSourceCodeZeroShotTest {
 
     private static final class RecordingStrategy<T> implements FillStrategy<T> {
         private final T result;

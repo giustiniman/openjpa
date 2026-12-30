@@ -49,7 +49,7 @@ import org.junit.jupiter.api.Test;
 
 // ISW2 L1 (documentation). IDs refer to the original LLM generation.
 // Tests tagged llm-diagnostic reproduce known issues on OpenJPA 4.2.0.
-public class ImplHelperLLMGuidedZeroShotTest {
+public class ImplHelperLLMDocumentationZeroShotTest {
 
     private static BitSet bits(int... indices) {
         BitSet mask = new BitSet();
@@ -192,7 +192,7 @@ public class ImplHelperLLMGuidedZeroShotTest {
         final Seq sequence = mock(Seq.class);
 
         Generation(int strategy, int fieldType) {
-            ClassLoader loader = ImplHelperLLMGuidedZeroShotTest.class.getClassLoader();
+            ClassLoader loader = ImplHelperLLMDocumentationZeroShotTest.class.getClassLoader();
             when(context.getClassLoader()).thenReturn(loader);
             when(type.getIdentityStrategy()).thenReturn(strategy);
             when(field.getValueStrategy()).thenReturn(strategy);
@@ -469,7 +469,7 @@ public class ImplHelperLLMGuidedZeroShotTest {
     // Define tiny subclasses in the enhancer's package without modifying the application loader.
     private static final class SubclassLoader extends ClassLoader {
         SubclassLoader() {
-            super(ImplHelperLLMGuidedZeroShotTest.class.getClassLoader());
+            super(ImplHelperLLMDocumentationZeroShotTest.class.getClassLoader());
         }
 
         Class<?> subclass(String name, Class<?> parent) throws IOException {

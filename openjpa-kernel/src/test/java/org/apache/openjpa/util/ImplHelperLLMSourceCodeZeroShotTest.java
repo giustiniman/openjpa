@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 // ISW2 L2 (source code). IDs refer to the original LLM generation.
-public class ImplHelperLLMSourceZeroShotTest {
+public class ImplHelperLLMSourceCodeZeroShotTest {
 
     private record Address(String city) {
     }
@@ -215,7 +215,7 @@ public class ImplHelperLLMSourceZeroShotTest {
         final ClassMetaData owner = mock(ClassMetaData.class);
         final SequenceMetaData metadata = mock(SequenceMetaData.class);
         final Seq sequence = mock(Seq.class);
-        final ClassLoader loader = ImplHelperLLMSourceZeroShotTest.class.getClassLoader();
+        final ClassLoader loader = ImplHelperLLMSourceCodeZeroShotTest.class.getClassLoader();
 
         SequenceFixture() {
             when(context.getClassLoader()).thenReturn(loader);
@@ -785,7 +785,7 @@ public class ImplHelperLLMSourceZeroShotTest {
      */
     private static final class FixtureLoader extends ClassLoader {
         FixtureLoader() {
-            super(ImplHelperLLMSourceZeroShotTest.class.getClassLoader());
+            super(ImplHelperLLMSourceCodeZeroShotTest.class.getClassLoader());
         }
 
         Class<?> subclass(String name, Class<?> parent) throws IOException {
