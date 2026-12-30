@@ -71,12 +71,26 @@ jobs:
             monitor: true
             suite: ResultShapeRandomErrorTest
             minimum: 2
+          - label: ResultShape LLM
+            package: org.apache.openjpa.kernel
+            suite: 'ResultShapeLLM*Test'
+            llm: ResultShape
+          - label: ImplHelper LLM
+            package: org.apache.openjpa.util
+            suite: 'ImplHelperLLM*Test'
+            llm: ImplHelper
+          - label: LLM diagnostics
+            package: org.apache.openjpa
+            suite: '*LLM*Test'
+            llm: diagnostics
+            monitor: true
     env:
       PACKAGE_NAME: ${{ matrix.package }}
       SUITE: ${{ matrix.suite }}
       SELECTOR: ${{ matrix.selector || matrix.suite }}
       MINIMUM: ${{ matrix.minimum }}
       MONITOR: ${{ matrix.monitor && 'true' || 'false' }}
+      LLM: ${{ matrix.llm }}
 
     steps:
       - uses: actions/checkout@v7
@@ -91,13 +105,24 @@ jobs:
 
       # Only diagnostic jobs delegate the verdict on known failures to the XML check.
       - name: Run the selected tests
-        run: >-
-          mvn -B -ntp -pl openjpa-kernel -am test
-          "-Dtest=$SELECTOR" -Dsurefire.failIfNoSpecifiedTests=false
-          "-Dmaven.test.failure.ignore=$MONITOR"
+        shell: bash
+        run: |
+          tags=()
+          if [[ "$LLM" == diagnostics ]]; then
+            tags=(-Dgroups=llm-diagnostic)
+          elif [[ -n "$LLM" ]]; then
+            tags=(-DexcludedGroups=llm-diagnostic)
+          fi
+          mvn -B -ntp -pl openjpa-kernel -am test \
+            "-Dtest=$SELECTOR" -Dsurefire.failIfNoSpecifiedTests=false \
+            "-Dmaven.test.failure.ignore=$MONITOR" "${tags[@]}"
+
+      - name: Verify the LLM Surefire reports
+        if: success() && matrix.llm
+        run: python3 .github/scripts/verify_llm.py
 
       - name: Verify the Surefire report
-        if: always()
+        if: always() && !matrix.llm
         shell: python
         run: |
           import os
