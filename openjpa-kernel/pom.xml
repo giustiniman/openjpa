@@ -35,6 +35,11 @@
     <name>OpenJPA Kernel</name>
     <description>OpenJPA Kernel</description>
 
+    <properties>
+        <isw2.run>latest</isw2.run>
+        <isw2.output>${project.build.directory}/isw2/${isw2.run}</isw2.output>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.apache.openjpa</groupId>
@@ -204,5 +209,111 @@
             </plugin>
         </plugins>
     </build>
+
+    <!-- Optional ISW2 measurements. Use a single package-aware glob for both Surefire and PIT.
+         From the repository root, for example:
+         mvn -pl openjpa-kernel -am test -Pisw2-jacoco,isw2-pit "-Dtest=*LLM*Test" -Disw2.run=llm -Dsurefire.failIfNoSpecifiedTests=false
+         For the random suite use "-Dtest=*RandomTest" and -Disw2.run=random.
+         HTML and XML reports go to target/isw2/<run>/{jacoco,pit} in this module. -->
+    <profiles>
+        <profile>
+            <id>isw2-jacoco</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <argLine>@{isw2.agent} ${surefire.jvm.args}</argLine>
+                            <excludedGroups>llm-diagnostic</excludedGroups>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>0.8.16</version>
+                        <executions>
+                            <execution>
+                                <id>isw2-agent</id>
+                                <goals><goal>prepare-agent</goal></goals>
+                                <configuration>
+                                    <propertyName>isw2.agent</propertyName>
+                                    <destFile>${isw2.output}/jacoco.exec</destFile>
+                                    <append>false</append>
+                                    <includes>
+                                        <include>org.apache.openjpa.kernel.ResultShape</include>
+                                        <include>org.apache.openjpa.util.ImplHelper</include>
+                                    </includes>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>isw2-report</id>
+                                <phase>test</phase>
+                                <goals><goal>report</goal></goals>
+                                <configuration>
+                                    <dataFile>${isw2.output}/jacoco.exec</dataFile>
+                                    <outputDirectory>${isw2.output}/jacoco</outputDirectory>
+                                    <includes>
+                                        <include>org/apache/openjpa/kernel/ResultShape.class</include>
+                                        <include>org/apache/openjpa/util/ImplHelper.class</include>
+                                    </includes>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>isw2-pit</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <excludedGroups>llm-diagnostic</excludedGroups>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>1.17.4</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>1.2.2</version>
+                            </dependency>
+                        </dependencies>
+                        <executions>
+                            <execution>
+                                <id>isw2-mutations</id>
+                                <phase>test</phase>
+                                <goals><goal>mutationCoverage</goal></goals>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <targetClasses>
+                                <param>org.apache.openjpa.kernel.ResultShape</param>
+                                <param>org.apache.openjpa.util.ImplHelper</param>
+                            </targetClasses>
+                            <targetTests><param>${test}</param></targetTests>
+                            <excludedGroups><param>llm-diagnostic</param></excludedGroups>
+                            <mutators><mutator>DEFAULTS</mutator></mutators>
+                            <threads>1</threads>
+                            <timeoutConstant>5000</timeoutConstant>
+                            <reportsDirectory>${isw2.output}/pit</reportsDirectory>
+                            <timestampedReports>false</timestampedReports>
+                            <outputFormats>
+                                <param>HTML</param>
+                                <param>XML</param>
+                            </outputFormats>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
 </project>
